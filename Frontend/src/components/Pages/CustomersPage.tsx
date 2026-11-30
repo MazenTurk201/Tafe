@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { customersApi } from "@/api/customersApi";
 import { getApiError } from "@/lib/api-error";
+import { getPointsSettings, savePointsSettings } from "@/lib/pointsSettings";
 import { useAuth } from "@/context/AuthContext";
 import type { CustomerProfile } from "@/types/customer";
 import {
@@ -48,6 +49,12 @@ export default function CustomersPage() {
   const [pointsMode, setPointsMode] = useState<"add" | "deduct">("add");
   const [pointsAmount, setPointsAmount] = useState(10);
   const [pointsReason, setPointsReason] = useState("");
+
+  // Points settings dialog
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pointsSettings, setPointsSettings] = useState(() => getPointsSettings());
+  const [earnAmount, setEarnAmount] = useState(pointsSettings.earnAmountPerPoint);
+  const [redeemPoints, setRedeemPoints] = useState(pointsSettings.pointsPerCurrency);
 
   const loadCustomers = async (term = search) => {
     try {
@@ -189,13 +196,26 @@ export default function CustomersPage() {
 
         <div className="flex flex-wrap gap-2">
           {isManager && (
-            <button
-              type="button"
-              onClick={() => setShowDeleted(!showDeleted)}
-              className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-medium dark:border-stone-700"
-            >
-              {showDeleted ? t("activeCustomers", "Active Customers") : `${t("deleted", "Deleted")} (${deletedCustomers.length})`}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setEarnAmount(pointsSettings.earnAmountPerPoint);
+                  setRedeemPoints(pointsSettings.pointsPerCurrency);
+                  setSettingsOpen(true);
+                }}
+                className="rounded-xl border border-[#C58B4E] px-4 py-2.5 text-sm font-semibold text-[#B5573A] dark:text-[#C58B4E]"
+              >
+                ⚙ {t("pointsSettings", "Points Settings")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDeleted(!showDeleted)}
+                className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-medium dark:border-stone-700"
+              >
+                {showDeleted ? t("activeCustomers", "Active Customers") : `${t("deleted", "Deleted")} (${deletedCustomers.length})`}
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -205,6 +225,17 @@ export default function CustomersPage() {
             + {t("addCustomer", "Add Customer")}
           </button>
         </div>
+      </div>
+
+      {/* Active Points Rate Banner */}
+      <div className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-sm dark:border-amber-900/50 dark:bg-amber-950/30">
+        <span>
+          <strong>{t("rewardRate", "Reward Rate")}:</strong> 1 pt / ${pointsSettings.earnAmountPerPoint}
+        </span>
+        <span className="text-stone-400">•</span>
+        <span>
+          <strong>{t("redeemRate", "Redeem Rate")}:</strong> {pointsSettings.pointsPerCurrency} pts = $1
+        </span>
       </div>
 
       {/* Search */}
@@ -488,6 +519,58 @@ export default function CustomersPage() {
               <button type="submit" disabled={saving}>
                 {saving ? t("loading", "Saving...") : t("confirm", "Confirm")}
               </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      {/* Points Settings Dialog */}
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("pointsSettings", "Loyalty Points Settings")}</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const saved = savePointsSettings({
+                earnAmountPerPoint: earnAmount,
+                pointsPerCurrency: redeemPoints,
+              });
+              setPointsSettings(saved);
+              setSettingsOpen(false);
+            }}
+            className="space-y-4 py-2"
+          >
+            <div>
+              <label className="mb-1 block text-xs font-medium">
+                {t("earnAmountPerPoint", "Spend Amount ($) to Earn 1 Point")}
+              </label>
+              <input
+                type="number"
+                min={0.01}
+                step="any"
+                required
+                value={earnAmount}
+                onChange={(e) => setEarnAmount(Number(e.target.value))}
+                className="w-full rounded-lg border px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">
+                {t("pointsPerCurrency", "Points Equal to $1")}
+              </label>
+              <input
+                type="number"
+                min={1}
+                step="any"
+                required
+                value={redeemPoints}
+                onChange={(e) => setRedeemPoints(Number(e.target.value))}
+                className="w-full rounded-lg border px-3 py-2 text-sm"
+              />
+            </div>
+            <DialogFooter>
+              <button type="submit">{t("save", "Save")}</button>
             </DialogFooter>
           </form>
         </DialogContent>

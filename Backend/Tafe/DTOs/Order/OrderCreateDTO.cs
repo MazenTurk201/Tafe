@@ -18,6 +18,8 @@ namespace Tafe.DTOs
 
         public decimal Service { get; set; }
         public bool UsePoints { get; set; }
+        public decimal? EarnAmountPerPoint { get; set; }
+        public decimal? PointsPerCurrency { get; set; }
 
         public List<OrderItemCreateDTO> Items { get; set; } = [];
     }

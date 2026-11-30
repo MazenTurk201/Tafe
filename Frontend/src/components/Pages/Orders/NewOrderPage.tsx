@@ -12,6 +12,7 @@ import { tablesApi } from "@/api/tablesApi";
 import { customersApi } from "@/api/customersApi";
 import type { CafeTable } from "@/types/cafeTable";
 import { ShiftApi } from "@/api/shiftsApi";
+import { getPointsSettings } from "@/lib/pointsSettings";
 import AddItemDialog from "@/components/Widgets/AddItemDialog";
 
 interface DraftItem {
@@ -61,6 +62,8 @@ export default function NewOrderPage() {
   const [discountPercent, setDiscountPercent] = useState(0);
   const [tax, setTax] = useState(0);
   const [service, setService] = useState(0);
+  const [usePoints, setUsePoints] = useState(false);
+  const pointsSettings = useMemo(() => getPointsSettings(), []);
 
   const [paymentRows, setPaymentRows] = useState<
     Array<{ method: PaymentMethod; amount: number | null; transactionNumber: string }>
@@ -125,9 +128,24 @@ export default function NewOrderPage() {
     [subTotal, discountPercent]
   );
 
+  const pointsDiscountPreview = useMemo(() => {
+    if (!usePoints || !selectedCustomer || selectedCustomer.points <= 0) return 0;
+    const maxFromPoints = selectedCustomer.points / pointsSettings.pointsPerCurrency;
+    const afterDiscount = Math.max(0, subTotal - discountAmount);
+    return Math.min(maxFromPoints, afterDiscount);
+  }, [usePoints, selectedCustomer, pointsSettings.pointsPerCurrency, subTotal, discountAmount]);
+
   const total = useMemo(
-    () => Math.max(0, subTotal - discountAmount + tax + service),
-    [subTotal, discountAmount, tax, service]
+    () => Math.max(0, subTotal - discountAmount - pointsDiscountPreview + tax + service),
+    [subTotal, discountAmount, pointsDiscountPreview, tax, service]
+  );
+
+  const rewardedPoints = useMemo(
+    () =>
+      selectedCustomer
+        ? Math.floor(total / pointsSettings.earnAmountPerPoint)
+        : 0,
+    [selectedCustomer, total, pointsSettings.earnAmountPerPoint]
   );
 
   const addItem = async (
@@ -227,6 +245,9 @@ export default function NewOrderPage() {
       discount: Number(discountAmount.toFixed(2)),
       tax,
       service,
+      usePoints,
+      earnAmountPerPoint: pointsSettings.earnAmountPerPoint,
+      pointsPerCurrency: pointsSettings.pointsPerCurrency,
       items: items.map((item) => ({
         productId: item.product.id,
         quantity: item.quantity,
@@ -384,31 +405,62 @@ export default function NewOrderPage() {
             </h2>
 
             {selectedCustomer ? (
-              <div className="flex items-center justify-between rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-                <div>
-                  <p className="font-semibold">
-                    {selectedCustomer.fullName ||
-                      selectedCustomer.userName}
-                  </p>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                  <div>
+                    <p className="font-semibold">
+                      {selectedCustomer.fullName ||
+                        selectedCustomer.userName}
+                    </p>
 
-                  <p className="mt-0.5 text-xs text-zinc-500">
-                    {selectedCustomer.email ||
-                      selectedCustomer.userName}
-                  </p>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {selectedCustomer.email ||
+                        selectedCustomer.userName}
+                    </p>
+
+                    <p className="mt-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                      ⭐ {selectedCustomer.points} pts (= $
+                      {(
+                        selectedCustomer.points /
+                        pointsSettings.pointsPerCurrency
+                      ).toFixed(2)}
+                      )
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setSelectedCustomer(null);
+                      setUsePoints(false);
+                    }}
+                    className="
+                      rounded-lg px-3 py-2
+                      text-red-500 hover:bg-red-50
+                      dark:hover:bg-red-500/10
+                    "
+                  >
+                    Remove
+                  </button>
                 </div>
 
-                <button
-                  onClick={() =>
-                    setSelectedCustomer(null)
-                  }
-                  className="
-                    rounded-lg px-3 py-2
-                    text-red-500 hover:bg-red-50
-                    dark:hover:bg-red-500/10
-                  "
-                >
-                  Remove
-                </button>
+                {selectedCustomer.points > 0 && (
+                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm dark:border-amber-900/50 dark:bg-amber-950/30">
+                    <span className="font-medium">
+                      Pay / Redeem with Points (-${pointsDiscountPreview.toFixed(2)})
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={usePoints}
+                      onChange={(e) => setUsePoints(e.target.checked)}
+                      className="h-4 w-4 accent-[#B5573A]"
+                    />
+                  </label>
+                )}
+
+                <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                  + {rewardedPoints} points will be rewarded on this order (1 pt / $
+                  {pointsSettings.earnAmountPerPoint})
+                </p>
               </div>
             ) : (
               <>
@@ -749,6 +801,9 @@ export default function NewOrderPage() {
           <div className="mt-6 space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
             <Row title="Subtotal" value={subTotal} />
             <Row title={`Discount (${discountPercent}%)`} value={discountAmount} />
+            {pointsDiscountPreview > 0 && (
+              <Row title="Points Redeemed" value={pointsDiscountPreview} />
+            )}
             <Row title="Tax" value={tax} />
             <Row title="Service" value={service} />
 

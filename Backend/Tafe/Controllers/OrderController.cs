@@ -147,7 +147,6 @@ namespace Tafe.Controllers
     // =========================================================
 
     CustomerProfile? customer = null;
-    CustomerPoint? customerPoints = null;
 
     if (!string.IsNullOrWhiteSpace(orderCreate.CustomerId))
     {
@@ -158,10 +157,6 @@ namespace Tafe.Controllers
         {
             return NotFound("Customer not found.");
         }
-
-        customerPoints = repo.GetAll<CustomerPoint>()
-            .FirstOrDefault(cp =>
-                cp.CustomerId == orderCreate.CustomerId);
     }
 
     // =========================================================
@@ -239,30 +234,32 @@ namespace Tafe.Controllers
     // CUSTOMER POINTS DISCOUNT
     // =========================================================
 
+    decimal earnRate = (orderCreate.EarnAmountPerPoint.HasValue && orderCreate.EarnAmountPerPoint.Value > 0)
+        ? orderCreate.EarnAmountPerPoint.Value
+        : 10m;
+    decimal redeemRate = (orderCreate.PointsPerCurrency.HasValue && orderCreate.PointsPerCurrency.Value > 0)
+        ? orderCreate.PointsPerCurrency.Value
+        : 10m;
+
     int usedPoints = 0;
+    decimal pointsDiscountValue = 0m;
 
-    if (customerPoints != null &&
-        customerPoints.Points > 0)
+    if (orderCreate.UsePoints && customer != null && customer.Points > 0)
     {
-        // 100 Point = 10 EGP
+        var maxDiscountFromPoints = customer.Points / redeemRate;
+        var remainingAmount = order.SubTotal - order.Discount;
 
-        var availablePoints = customerPoints.Points / 10;
-
-        // أقصى عدد نقاط ممكن نستخدمه
-        // هو قيمة الطلب بعد خصم الخصم العادي
-
-        var remainingAmount =
-            order.SubTotal - order.Discount;
-
-        if (remainingAmount > 0)
+        if (remainingAmount > 0 && maxDiscountFromPoints > 0)
         {
-            usedPoints = Math.Min(
-                availablePoints,
-                (int)remainingAmount);
+            pointsDiscountValue = Math.Min(maxDiscountFromPoints, remainingAmount);
+            usedPoints = (int)Math.Ceiling(pointsDiscountValue * redeemRate);
+            if (usedPoints > customer.Points)
+            {
+                usedPoints = customer.Points;
+                pointsDiscountValue = usedPoints / redeemRate;
+            }
+            order.Discount += pointsDiscountValue;
         }
-
-        // إضافة قيمة الـ points إلى الـ Discount
-        order.Discount += usedPoints;
     }
 
     // =========================================================
@@ -323,45 +320,39 @@ namespace Tafe.Controllers
     // SPEND CUSTOMER POINTS
     // =========================================================
 
-    if (customerPoints != null && usedPoints > 0)
+    if (customer != null && usedPoints > 0)
     {
-        customerPoints.Points -= usedPoints;
-
-        customerPoints.UpdatedAt =
-            DateTime.UtcNow;
-
-        customerPoints.Reason =
-            $"Used {usedPoints} points for order {order.Id}";
+        customer.Points = Math.Max(0, customer.Points - usedPoints);
+        repo.Add(new CustomerPoint
+        {
+            Name = DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"),
+            CustomerId = customer.UserId,
+            Points = usedPoints,
+            IsAddition = false,
+            Reason = $"Used {usedPoints} points for order {order.OrderNumber}"
+        });
     }
 
     // =========================================================
     // EARN NEW POINTS
     // =========================================================
 
-    if (!string.IsNullOrWhiteSpace(order.CustomerId))
+    if (customer != null)
     {
-        if (customerPoints == null)
+        customer.TotalSpent += order.Total;
+        var earnedPoints = (int)(order.Total / earnRate);
+        if (earnedPoints > 0)
         {
-            customerPoints = new CustomerPoint
+            customer.Points += earnedPoints;
+            repo.Add(new CustomerPoint
             {
-                CustomerId = order.CustomerId,
-                Points = 0,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            repo.Add(customerPoints);
+                Name = DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"),
+                CustomerId = customer.UserId,
+                Points = earnedPoints,
+                IsAddition = true,
+                Reason = $"Earned {earnedPoints} points from order {order.OrderNumber}"
+            });
         }
-
-        var earnedPoints =
-            (int)(order.Total / 10);
-
-        customerPoints.Points += earnedPoints;
-
-        customerPoints.UpdatedAt =
-            DateTime.UtcNow;
-
-        customerPoints.Reason =
-            $"Earned {earnedPoints} points from order {order.Id}";
     }
 
     // =========================================================

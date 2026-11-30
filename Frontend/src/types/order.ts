@@ -87,6 +87,9 @@ export interface OrderCreate {
   discount: number;
   tax: number;
   service: number;
+  usePoints?: boolean;
+  earnAmountPerPoint?: number;
+  pointsPerCurrency?: number;
 
   items: OrderItemCreate[];
 }

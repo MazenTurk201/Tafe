@@ -12,7 +12,10 @@ import type {
 } from "@/types/order";
 
 import { ordersApi } from "@/api/ordersApi";
+import { customersApi } from "@/api/customersApi";
 import { getApiError } from "@/lib/api-error";
+import { getPointsSettings } from "@/lib/pointsSettings";
+import type { CustomerProfile } from "@/types/customer";
 import StatusBadge from "@/components/Sections/Orders/StatusBadge";
 import AddItemDialog from "@/components/Widgets/AddItemDialog";
 import type { Product } from "@/types/product";
@@ -62,6 +65,10 @@ export default function OrderDetailsPage() {
   const [addingPayment, setAddingPayment] =
     useState(false);
 
+  const [customer, setCustomer] = useState<CustomerProfile | null>(null);
+  const [pointsToPay, setPointsToPay] = useState(0);
+  const pointsSettings = getPointsSettings();
+
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -77,6 +84,12 @@ export default function OrderDetailsPage() {
 
         if (!ignore) {
           setOrder(data);
+          if (data.customerId) {
+            customersApi
+              .getById(data.customerId)
+              .then((c) => !ignore && setCustomer(c))
+              .catch(() => {});
+          }
         }
       } catch (error) {
         console.error(error);
@@ -165,6 +178,9 @@ export default function OrderDetailsPage() {
   const fetchOrder = async () => {
     const data = await ordersApi.getById(order.id);
     setOrder(data);
+    if (data.customerId) {
+      customersApi.getById(data.customerId).then(setCustomer).catch(() => {});
+    }
   };
 
   const handleAddItem = async (
@@ -256,6 +272,38 @@ export default function OrderDetailsPage() {
           "Failed to add payment. Make sure you have an active shift."
         )
       );
+    } finally {
+      setAddingPayment(false);
+    }
+  };
+
+  const handlePayWithPoints = async () => {
+    if (!order || !customer || pointsToPay <= 0 || pointsToPay > customer.points) return;
+    const dollarValue = Number((pointsToPay / pointsSettings.pointsPerCurrency).toFixed(2));
+    if (dollarValue <= 0) return;
+
+    try {
+      setAddingPayment(true);
+      setPaymentMessage(null);
+      await customersApi.deductPoints(
+        customer.userName,
+        pointsToPay,
+        `Payment for order #${order.orderNumber}`
+      );
+      await ordersApi.addPayment({
+        orderId: order.id,
+        method: "Wallet",
+        amount: dollarValue,
+        transactionNumber: `POINTS:${pointsToPay}`,
+      });
+      setPaymentMessage(
+        `Paid $${dollarValue.toFixed(2)} using ${pointsToPay} points.`
+      );
+      setPointsToPay(0);
+      await fetchOrder();
+    } catch (error) {
+      console.error(error);
+      setPaymentMessage(getApiError(error, "Failed to pay with points."));
     } finally {
       setAddingPayment(false);
     }
@@ -433,6 +481,58 @@ export default function OrderDetailsPage() {
           <p className="mb-5 text-sm text-zinc-400">
             {t("noPaymentsYet", "No payments recorded yet.")}
           </p>
+        )}
+
+        {/* Pay with Customer Points */}
+        {customer && customer.points > 0 && remainingAmount > 0 && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm dark:border-amber-900/50 dark:bg-amber-950/30">
+            <div>
+              <p className="font-semibold">
+                ⭐ {t("payWithPoints", "Pay with Points")} ({customer.points} pts = $
+                {(customer.points / pointsSettings.pointsPerCurrency).toFixed(2)})
+              </p>
+              <p className="text-xs text-zinc-500">
+                {pointsSettings.pointsPerCurrency} pts = $1
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={0}
+                max={customer.points}
+                value={pointsToPay}
+                onChange={(e) =>
+                  setPointsToPay(
+                    Math.min(customer.points, Math.max(0, Number(e.target.value)))
+                  )
+                }
+                placeholder="Points"
+                className="w-24 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const maxPts = Math.min(
+                    customer.points,
+                    Math.ceil(remainingAmount * pointsSettings.pointsPerCurrency)
+                  );
+                  setPointsToPay(maxPts);
+                }}
+                className="rounded-lg border border-amber-400 px-2.5 py-1.5 text-xs font-semibold"
+              >
+                Max
+              </button>
+              <button
+                type="button"
+                disabled={addingPayment || pointsToPay <= 0}
+                onClick={handlePayWithPoints}
+                className="rounded-lg bg-[#B5573A] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {t("redeem", "Redeem")} (-$
+                {(pointsToPay / pointsSettings.pointsPerCurrency).toFixed(2)})
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Add One or Multiple Payments */}
