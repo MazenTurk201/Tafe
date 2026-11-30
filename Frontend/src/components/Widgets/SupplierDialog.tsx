@@ -263,32 +263,70 @@ export function UpdateSupplierDialog({
 }
 
 interface AddEnvoiceDialogProps {
+  supplierId: number;
   onSuccess: () => void;
 }
 
-export function AddEnvoiceDialog({ onSuccess }: AddEnvoiceDialogProps) {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [address, setAddress] = useState("");
+export function AddEnvoiceDialog({ supplierId, onSuccess }: AddEnvoiceDialogProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+  const [items, setItems] = useState<Array<{ ingredientId: number; quantity: number; price: number }>>([
+    { ingredientId: 0, quantity: 1, price: 0 },
+  ]);
   const { t } = useTranslation();
 
-  const handleSubmit = async () => {
+  useEffect(() => {
+    if (!open) return;
+    IngredientsApi.GetIngredients()
+      .then((data) => {
+        setIngredients(data);
+        if (data.length > 0) {
+          setItems((prev) =>
+            prev.map((item) =>
+              item.ingredientId === 0 ? { ...item, ingredientId: data[0].id } : item
+            )
+          );
+        }
+      })
+      .catch(console.error);
+  }, [open]);
 
-    if (!name.trim()) {
-      return;
-    }
+  const addRow = () => {
+    setItems((prev) => [
+      ...prev,
+      { ingredientId: ingredients[0]?.id ?? 0, quantity: 1, price: 0 },
+    ]);
+  };
+
+  const removeRow = (index: number) => {
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const updateRow = (
+    index: number,
+    field: "ingredientId" | "quantity" | "price",
+    value: number
+  ) => {
+    setItems((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
+    );
+  };
+
+  const totalAmount = items.reduce((sum, i) => sum + i.quantity * i.price, 0);
+
+  const handleSubmit = async () => {
+    const validItems = items.filter((i) => i.ingredientId > 0 && i.quantity > 0);
+    if (!supplierId || validItems.length === 0) return;
 
     try {
       setLoading(true);
-      await SuppliersApi.CreateSupplier({ name, phone, email, address });
+      await SuppliersApi.CreatePurchaseInvoice({
+        supplierId,
+        items: validItems,
+      });
       onSuccess();
-      setName("");
-      setPhone("");
-      setEmail("");
-      setAddress("");
+      setItems([{ ingredientId: ingredients[0]?.id ?? 0, quantity: 1, price: 0 }]);
       setOpen(false);
     } catch (error) {
       console.error(error);
@@ -308,80 +346,93 @@ export function AddEnvoiceDialog({ onSuccess }: AddEnvoiceDialogProps) {
             dark:bg-white dark:text-black cursor-pointer
           "
         >
-          {t("SupplierEnvoiceCreate")}
+          {t("SupplierEnvoiceCreate", "Add Invoice")}
         </div>
       </DialogTrigger>
 
-      <DialogContent>
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {t("Suppliers")}
+            {t("SupplierEnvoiceCreate", "Add Purchase Invoice")}
           </DialogTitle>
-
           <DialogDescription>
-            {t("SupplierAddDes")}
+            {t("SupplierEnvoiceSubTitle", "Add ingredients and prices to create a purchase invoice")}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-4">
-          <label className="mb-2 block">
-            {t("SupplierName")}
-          </label>
+        <div className="space-y-3 py-4 max-h-80 overflow-y-auto">
+          {items.map((item, idx) => (
+            <div key={idx} className="grid grid-cols-12 gap-2 items-end">
+              <div className="col-span-5">
+                <label className="mb-1 block text-xs">{t("ingredient", "Ingredient")}</label>
+                <select
+                  value={item.ingredientId}
+                  onChange={(e) => updateRow(idx, "ingredientId", Number(e.target.value))}
+                  className="w-full rounded-md border px-2 py-2 text-sm bg-transparent"
+                >
+                  {ingredients.map((ing) => (
+                    <option key={ing.id} value={ing.id} className="text-black">
+                      {ing.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-span-3">
+                <label className="mb-1 block text-xs">{t("quantity", "Qty")}</label>
+                <input
+                  type="number"
+                  min={0.01}
+                  step="any"
+                  value={item.quantity}
+                  onChange={(e) => updateRow(idx, "quantity", Number(e.target.value))}
+                  className="w-full rounded-md border px-2 py-2 text-sm"
+                />
+              </div>
+              <div className="col-span-3">
+                <label className="mb-1 block text-xs">{t("price", "Price")}</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={item.price}
+                  onChange={(e) => updateRow(idx, "price", Number(e.target.value))}
+                  className="w-full rounded-md border px-2 py-2 text-sm"
+                />
+              </div>
+              <div className="col-span-1 flex justify-end">
+                {items.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeRow(idx)}
+                    className="rounded-md px-2 py-2 text-red-500 hover:bg-red-500/10"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
 
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("SupplierPlaceholderName")}
-            className="w-full rounded-md border px-3 py-2"
-          />
+          <button
+            type="button"
+            onClick={addRow}
+            className="text-sm font-medium text-[#B5573A] hover:underline"
+          >
+            + {t("addItem", "Add Item")}
+          </button>
 
-          <label className="mb-2 block mt-3">
-            {t("phone")}
-          </label>
-
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder={t("SupplierPlaceholderPhone")}
-            className="w-full rounded-md border px-3 py-2"
-          />
-
-          <label className="mb-2 block mt-3">
-            {t("email")}
-          </label>
-
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={t("SupplierPlaceholderEmail")}
-            className="w-full rounded-md border px-3 py-2"
-          />
-
-          <label className="mb-2 block mt-3">
-            {t("address")}
-          </label>
-
-          <input
-            type="text"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder={t("SupplierPlaceholderAddress")}
-            className="w-full rounded-md border px-3 py-2"
-          />
+          <div className="pt-2 border-t text-right font-semibold">
+            {t("total", "Total")}: ${totalAmount.toFixed(2)}
+          </div>
         </div>
 
         <DialogFooter>
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={loading || !name}
+            disabled={loading || items.every((i) => i.ingredientId === 0 || i.quantity <= 0)}
           >
-            {loading
-              ? t("loading")
-              : t("create")}
+            {loading ? t("loading") : t("create")}
           </button>
         </DialogFooter>
       </DialogContent>

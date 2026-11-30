@@ -124,6 +124,9 @@ const SidebarDrawer = () => {
               <ItemDrawer path="/" icon="main" name={t("Main")} onClick={close} />
               <ItemDrawer path="/menu" icon="menu" name={t("menu")} onClick={close} />
               <ItemDrawer path="/orders" icon="orders" name={t("Orders")} onClick={close} />
+              <ItemDrawer path="/tables" icon="orders" name={t("Tables", "Tables")} onClick={close} />
+              <ItemDrawer path="/customers" icon="profile" name={t("Customers", "Customers")} onClick={close} />
+              <ItemDrawer path="/attendance" icon="emplyee" name={t("Attendance", "Attendance")} onClick={close} />
               <ItemDrawer path="/profile" icon="profile" name={t("profile")} onClick={close} />
               <ItemDrawer path="/units" icon="units" name={t("Units")} onClick={close} />
               <ItemDrawer path="/categories" icon="category" name={t("Categories")} onClick={close} />
@@ -132,7 +135,13 @@ const SidebarDrawer = () => {
               <ItemDrawer path="/expenses" icon="money_bag" name={t("Expenses")} onClick={close} />
 
               {isAuthenticated && (hasRole("Admin") || hasRole("Manager")) && (
-                <ItemDrawer path="/suppliers" icon="suppliers" name={t("Suppliers")} onClick={close} />
+                <>
+                  <ItemDrawer path="/inventory-count" icon="integrity" name={t("InventoryCount", "Inventory Count")} onClick={close} />
+                  <ItemDrawer path="/shifts" icon="main" name={t("Shifts", "Shifts")} onClick={close} />
+                  <ItemDrawer path="/salaries" icon="money_bag" name={t("Salaries", "Salaries")} onClick={close} />
+                  <ItemDrawer path="/delivery" icon="suppliers" name={t("Delivery", "Delivery")} onClick={close} />
+                  <ItemDrawer path="/suppliers" icon="suppliers" name={t("Suppliers")} onClick={close} />
+                </>
               )}
               {isAuthenticated && hasRole("Admin") && (
                 <ItemDrawer path="/employees" icon="emplyee" name={t("Employees")} onClick={close} />

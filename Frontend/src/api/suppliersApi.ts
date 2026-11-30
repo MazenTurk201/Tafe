@@ -1,4 +1,4 @@
-import type { PurchaseInvoices, PurchaseInvoicesBySupplier, PurchaseInvoicesBySupplierItems, Supplier, SupplierCreate } from "@/types/supplier";
+import type { PurchaseInvoices, PurchaseInvoicesBySupplier, PurchaseInvoicesBySupplierItems, PurchaseInvoicesCreate, Supplier, SupplierCreate } from "@/types/supplier";
 import { get, post, del, patch } from "../lib/request";
 
 export const SuppliersApi = {
@@ -9,8 +9,9 @@ export const SuppliersApi = {
   EditSupplier: (data: Supplier) => patch<void>("/Suppliers", data),
   RestoreSupplier: (id: number) => patch<void>("/Suppliers/Restore?id=" + id),
   GetPurchaseInvoices: () => get<PurchaseInvoices[]>("/Suppliers/PurchaseInvoices"),
-  // GetDeletedPurchaseInvoices: () => get<PurchaseInvoices[]>("/Suppliers/PurchaseInvoices/Deleted"),
+  CreatePurchaseInvoice: (data: PurchaseInvoicesCreate) => post<void>("/Suppliers/PurchaseInvoices", data),
   GetPurchaseInvoicesBySupplier: (id: number) => get<PurchaseInvoicesBySupplier[]>("/Suppliers/" + id + "/PurchaseInvoices"),
   GetPurchaseInvoicesBySupplierItems: (id: number, itemId: number) => get<PurchaseInvoicesBySupplierItems[]>("/Suppliers/" + id + "/" + itemId + "/PurchaseInvoices"),
   DeletePurchaseInvoices: (id: number) => del<void>("/Suppliers/PurchaseInvoices/" + id),
+  RestorePurchaseInvoice: (id: number) => patch<void>("/Suppliers/Restore/PurchaseInvoices/" + id),
 };

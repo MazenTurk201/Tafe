@@ -419,7 +419,15 @@ namespace Tafe.Controllers
             repo.Add(payment);
             await repo.Save();
 
-            return Ok(payment);
+            return Ok(new
+            {
+                payment.Id,
+                payment.OrderId,
+                payment.ShiftId,
+                payment.Method,
+                payment.Amount,
+                payment.TransactionNumber
+            });
         }
         [Authorize(Roles = "Admin, Manager, Cashier")]
         [HttpPost("AddItem")]
@@ -749,7 +757,7 @@ namespace Tafe.Controllers
                 {
                     IngredientId = pi.IngredientId,
                     Type = StockTransactionType.Sale,
-                    Quantity = pi.Quantity * item.Quantity,
+                    Quantity = -(pi.Quantity * item.Quantity),
                     ReferenceId = item.OrderId,
                     UserId = userId,
                     Notes = $"Sale from order {item.OrderId}"

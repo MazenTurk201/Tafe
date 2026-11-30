@@ -12,6 +12,7 @@ import type {
 } from "@/types/order";
 
 import { ordersApi } from "@/api/ordersApi";
+import { getApiError } from "@/lib/api-error";
 import StatusBadge from "@/components/Sections/Orders/StatusBadge";
 import AddItemDialog from "@/components/Widgets/AddItemDialog";
 import type { Product } from "@/types/product";
@@ -199,11 +200,10 @@ export default function OrderDetailsPage() {
 
       setPaymentAmount(null);
       setTransactionNumber("");
+      await fetchOrder();
     } catch (error) {
       console.error(error);
-      setPaymentMessage(
-        "Failed to add payment. Make sure you have an active shift. Error: "+ error
-      );
+      setPaymentMessage(getApiError(error, "Failed to add payment. Make sure you have an active shift."));
     } finally {
       setAddingPayment(false);
     }

@@ -7,6 +7,12 @@ import { dashboardApi } from "../../api/dashboardApi";
 import { getApiError } from "../../lib/api-error";
 import type { Dashboard } from "../../types/dashboard";
 import { ShiftApi } from "@/api/shiftsApi";
+import { reportsApi, type TopProduct } from "@/api/reportsApi";
+import { ordersApi } from "@/api/ordersApi";
+import { IngredientsApi } from "@/api/ingredientsApi";
+import type { Order } from "@/types/order";
+import type { IngredientWarning } from "@/types/ingredient";
+import StatusBadge from "../Sections/Orders/StatusBadge";
 import ShiftCashDialog from "../Widgets/ShiftCashDialog";
 import ApexChart from "../Widgets/Charts";
 import { useTheme } from "../Utilties/changeMode";
@@ -105,6 +111,9 @@ export default function Main() {
   const { theme } = useTheme();
 
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [lowStock, setLowStock] = useState<IngredientWarning[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,13 +127,28 @@ export default function Main() {
     document.body.dir = isArabic ? "rtl" : "ltr";
   }, [isArabic]);
 
-  // Dashboard
+  // Dashboard + secondary widgets
   useEffect(() => {
     const fetchDashboard = async () => {
       try {
         setLoading(true);
         setError(null);
-        setDashboard(await dashboardApi.getSummary());
+        const [summaryRes, topRes, ordersRes, warningRes] = await Promise.allSettled([
+          dashboardApi.getSummary(),
+          reportsApi.getTopProducts(5),
+          ordersApi.getAll(),
+          IngredientsApi.GetIngredientsWarning(),
+        ]);
+
+        if (summaryRes.status === "fulfilled") {
+          setDashboard(summaryRes.value);
+        } else {
+          setError(getApiError(summaryRes.reason));
+        }
+
+        if (topRes.status === "fulfilled") setTopProducts(topRes.value);
+        if (ordersRes.status === "fulfilled") setOrders(ordersRes.value);
+        if (warningRes.status === "fulfilled") setLowStock(warningRes.value);
       } catch (err) {
         console.error(err);
         setError(getApiError(err));
@@ -183,7 +207,7 @@ export default function Main() {
     [i18n.language]
   );
 
-  /* ---------- Chart (TODO: بدّل الداتا دي بداتا حقيقية من الـ API) ---------- */
+  /* ---------- Chart (Real data from Orders over last 14 days) ---------- */
   const chartDates = useMemo(
     () =>
       Array.from({ length: 14 }, (_, i) => {
@@ -194,16 +218,40 @@ export default function Main() {
     []
   );
 
-  const chartSeries = [
-    {
-      name: t("coffee", "Coffee"),
-      data: [42, 48, 51, 39, 55, 60, 58, 44, 50, 63, 66, 59, 52, 57],
-    },
-    {
-      name: t("mango", "Mango"),
-      data: [28, 35, 22, 41, 33, 26, 38, 45, 31, 24, 36, 42, 29, 34],
-    },
-  ];
+  const chartSeries = useMemo(() => {
+    const salesByDay = new Map<string, number>();
+    const countByDay = new Map<string, number>();
+    for (const date of chartDates) {
+      salesByDay.set(date, 0);
+      countByDay.set(date, 0);
+    }
+    for (const o of orders) {
+      if (o.status === "Cancelled") continue;
+      const day = o.createdAt?.slice(0, 10);
+      if (day && salesByDay.has(day)) {
+        salesByDay.set(day, (salesByDay.get(day) ?? 0) + (o.total ?? 0));
+        countByDay.set(day, (countByDay.get(day) ?? 0) + 1);
+      }
+    }
+    return [
+      {
+        name: t("totalSales", "Total Sales"),
+        data: chartDates.map((d) => Number((salesByDay.get(d) ?? 0).toFixed(2))),
+      },
+      {
+        name: t("totalOrders", "Orders"),
+        data: chartDates.map((d) => countByDay.get(d) ?? 0),
+      },
+    ];
+  }, [orders, chartDates, t]);
+
+  const recentOrders = useMemo(
+    () =>
+      [...orders]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 5),
+    [orders]
+  );
 
   const chartOptions = {
     chart: {
@@ -344,13 +392,32 @@ export default function Main() {
       {/* ========== Chart + Top products ========== */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Panel title={t("salesChart", "Sales Chart")} className="lg:col-span-2">
-          {/* TODO: بدّل chartSeries / chartDates بداتا المبيعات الحقيقية */}
           <ApexChart series={chartSeries} options={chartOptions} />
         </Panel>
 
         <Panel title={t("topProducts", "Top Selling")}>
-          {/* TODO: هات أكتر المنتجات مبيعاً من الـ API واعملها map هنا */}
-          <EmptyState icon="🏆" text={t("noTopProducts", "No data yet")} />
+          {topProducts.length === 0 ? (
+            <EmptyState icon="🏆" text={t("noTopProducts", "No data yet")} />
+          ) : (
+            <ul className="space-y-3">
+              {topProducts.map((p, idx) => (
+                <li
+                  key={p.productId}
+                  className="flex items-center justify-between rounded-xl border border-stone-100 bg-stone-50 px-4 py-3 dark:border-stone-800 dark:bg-stone-800/50"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#C58B4E]/20 text-xs font-bold text-[#B5573A] dark:text-[#C58B4E]">
+                      #{idx + 1}
+                    </span>
+                    <span className="truncate font-medium">{p.name}</span>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-[#C58B4E]/15 px-2.5 py-0.5 text-xs font-bold text-[#B5573A] dark:text-[#C58B4E]">
+                    {p.totalQuantity} {t("sold", "sold")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
       </div>
 
@@ -368,8 +435,42 @@ export default function Main() {
             </Link>
           }
         >
-          {/* TODO: جدول آخر الطلبات (رقم الطلب، الترابيزة، الإجمالي، الحالة) */}
-          <EmptyState icon="🧾" text={t("noRecentOrders", "No recent orders")} />
+          {recentOrders.length === 0 ? (
+            <EmptyState icon="🧾" text={t("noRecentOrders", "No recent orders")} />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-stone-200 text-start text-stone-500 dark:border-stone-800">
+                    <th className="py-2 text-start font-medium">#</th>
+                    <th className="py-2 text-start font-medium">{t("table", "Table")}</th>
+                    <th className="py-2 text-start font-medium">{t("total", "Total")}</th>
+                    <th className="py-2 text-start font-medium">{t("status", "Status")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
+                  {recentOrders.map((order) => (
+                    <tr key={order.id} className="hover:bg-stone-50 dark:hover:bg-stone-800/40">
+                      <td className="py-2.5 font-medium">
+                        <Link to={`/orders/${order.id}`} className="text-[#B5573A] hover:underline">
+                          {order.orderNumber}
+                        </Link>
+                      </td>
+                      <td className="py-2.5 text-stone-600 dark:text-stone-300">
+                        {order.tableName ?? order.orderType}
+                      </td>
+                      <td className="py-2.5 font-semibold">
+                        {order.total.toFixed(2)}{CURRENCY}
+                      </td>
+                      <td className="py-2.5">
+                        <StatusBadge status={order.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Panel>
 
         <Panel
@@ -383,8 +484,23 @@ export default function Main() {
             </Link>
           }
         >
-          {/* TODO: المكونات اللي قربت تخلص */}
-          <EmptyState icon="📦" text={t("stockOk", "Everything is in stock")} />
+          {lowStock.length === 0 ? (
+            <EmptyState icon="📦" text={t("stockOk", "Everything is in stock")} />
+          ) : (
+            <ul className="space-y-2.5">
+              {lowStock.slice(0, 6).map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-sm dark:border-amber-900/50 dark:bg-amber-950/30"
+                >
+                  <span className="truncate font-medium">{item.name}</span>
+                  <span className="shrink-0 font-semibold text-amber-700 dark:text-amber-400">
+                    {item.quantity} / {item.minQuantityAlert} {item.unit}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
       </div>
 

@@ -48,13 +48,13 @@ export default function SuppliersPage() {
     };
   }, []);
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (invoiceId: number) => {
     try{
-      await SuppliersApi.DeleteSupplier(id);
+      await SuppliersApi.DeletePurchaseInvoices(invoiceId);
       await loadSuppliers();
     } catch (error){
       console.error(error);
-      alert("Failed to delete supplier");
+      alert("Failed to delete invoice");
     }
   }
 
@@ -74,7 +74,7 @@ export default function SuppliersPage() {
         </div>
 
         <div className="flex gap-5">
-          <AddEnvoiceDialog onSuccess={loadSuppliers}/>
+          <AddEnvoiceDialog supplierId={id ? parseInt(id) : 0} onSuccess={loadSuppliers}/>
           <button className="Back" title="Back" onClick={()=>{navigate(-1)}}>{">"}</button>
         </div>
       </div>

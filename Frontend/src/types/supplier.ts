@@ -43,13 +43,13 @@ export interface PurchaseInvoicesBySupplierItems {
 }
 
 
+export interface PurchaseInvoiceItemCreate {
+  ingredientId: number;
+  quantity: number;
+  price: number;
+}
+
 export interface PurchaseInvoicesCreate {
-  supplierId: number,
-  items: [
-    {
-      ingredientId: number,
-      quantity: number,
-      price: number
-    }
-  ]
+  supplierId: number;
+  items: PurchaseInvoiceItemCreate[];
 }

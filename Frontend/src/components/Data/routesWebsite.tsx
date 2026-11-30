@@ -14,12 +14,26 @@ import ExpensesPage from '@/components/Pages/ExpensePage';
 import SuppliersPage from '@/components/Pages/Suppliers/SuppliersPage';
 import SuppliersPageEnvoice from '@/components/Pages/Suppliers/SuppliersPageEnvoice';
 import SuppliersPageEnvoiceDetails from '../Pages/Suppliers/SuppliersPageEnvoiceDetails';
+import TablesPage from '@/components/Pages/TablesPage';
+import CustomersPage from '@/components/Pages/CustomersPage';
+import AttendancePage from '@/components/Pages/AttendancePage';
+import SalaryPaymentsPage from '@/components/Pages/SalaryPaymentsPage';
+import DeliveryPage from '@/components/Pages/DeliveryPage';
+import InventoryCountPage from '@/components/Pages/InventoryCountPage';
+import ShiftsPage from '@/components/Pages/ShiftsPage';
 
 export const routes = [
   { path: '/', element: <Main /> },
   { path: "/orders", element: <OrdersPage />, },
   { path: "/orders/new", element: <NewOrderPage />, },
   { path: "/orders/:id", element: <OrderDetailsPage />, },
+  { path: "/tables", element: <TablesPage />, },
+  { path: "/customers", element: <CustomersPage />, },
+  { path: "/attendance", element: <AttendancePage />, },
+  { path: "/shifts", element: <ShiftsPage />, },
+  { path: "/salaries", element: <SalaryPaymentsPage />, },
+  { path: "/delivery", element: <DeliveryPage />, },
+  { path: "/inventory-count", element: <InventoryCountPage />, },
   { path: "/units", element: <UnitsPage />, },
   { path: "/categories", element: <CategoriesPage />, },
   { path: "/ingredients", element: <IngredientsPage />, },
