@@ -58,16 +58,13 @@ export default function NewOrderPage() {
   const [selectedCustomer, setSelectedCustomer] =
     useState<CustomerProfile | null>(null);
 
-  const [discount, setDiscount] = useState(0);
+  const [discountPercent, setDiscountPercent] = useState(0);
   const [tax, setTax] = useState(0);
   const [service, setService] = useState(0);
 
-  const [paymentMethod, setPaymentMethod] =
-    useState<PaymentMethod>("Cash");
-  const [paymentAmount, setPaymentAmount] =
-    useState<number | null>(null);
-  const [transactionNumber, setTransactionNumber] =
-    useState("");
+  const [paymentRows, setPaymentRows] = useState<
+    Array<{ method: PaymentMethod; amount: number | null; transactionNumber: string }>
+  >([{ method: "Cash", amount: null, transactionNumber: "" }]);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,9 +120,14 @@ export default function NewOrderPage() {
     [items]
   );
 
+  const discountAmount = useMemo(
+    () => (subTotal * Math.min(100, Math.max(0, discountPercent))) / 100,
+    [subTotal, discountPercent]
+  );
+
   const total = useMemo(
-    () => subTotal - discount + tax + service,
-    [subTotal, discount, tax, service]
+    () => Math.max(0, subTotal - discountAmount + tax + service),
+    [subTotal, discountAmount, tax, service]
   );
 
   const addItem = async (
@@ -222,7 +224,7 @@ export default function NewOrderPage() {
       tableId:
         orderType === "DineIn" ? tableId : null,
       orderType,
-      discount,
+      discount: Number(discountAmount.toFixed(2)),
       tax,
       service,
       items: items.map((item) => ({
@@ -240,13 +242,18 @@ export default function NewOrderPage() {
       const created = await ordersApi.create(payload);
 
       try {
-        await ordersApi.addPayment({
-          orderId: created.id,
-          method: paymentMethod,
-          amount: paymentAmount ?? total,
-          transactionNumber:
-            transactionNumber.trim() || undefined,
-        });
+        for (let i = 0; i < paymentRows.length; i++) {
+          const row = paymentRows[i];
+          const amount = row.amount ?? (i === 0 ? total : 0);
+          if (amount > 0) {
+            await ordersApi.addPayment({
+              orderId: created.id,
+              method: row.method,
+              amount,
+              transactionNumber: row.transactionNumber.trim() || undefined,
+            });
+          }
+        }
       } catch (err) {
         console.error(err);
       }
@@ -605,9 +612,10 @@ export default function NewOrderPage() {
 
           <div className="space-y-4">
             <NumberField
-              label="Discount"
-              value={discount}
-              onChange={setDiscount}
+              label="Discount (%)"
+              value={discountPercent}
+              max={100}
+              onChange={(v) => setDiscountPercent(Math.min(100, Math.max(0, v)))}
             />
 
             <NumberField
@@ -624,64 +632,123 @@ export default function NewOrderPage() {
           </div>
 
           <div className="mt-6 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-            <h2 className="mb-3 font-bold">Payment</h2>
-
-            <div className="flex flex-wrap gap-2">
-              {paymentMethods.map((method) => (
-                <button
-                  key={method}
-                  onClick={() =>
-                    setPaymentMethod(method)
-                  }
-                  className={`
-                    rounded-xl px-3 py-2 text-xs font-medium
-                    ${
-                      paymentMethod === method
-                        ? "bg-black text-white dark:bg-white dark:text-black"
-                        : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                    }
-                  `}
-                >
-                  {method}
-                </button>
-              ))}
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-bold">Payment</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  setPaymentRows((prev) => [
+                    ...prev,
+                    { method: "Visa", amount: 0, transactionNumber: "" },
+                  ])
+                }
+                className="text-xs font-semibold text-[#B5573A] hover:underline"
+              >
+                + Add Method
+              </button>
             </div>
 
-            <div className="mt-4 space-y-4">
-              <NumberField
-                label="Amount"
-                value={paymentAmount ?? total}
-                onChange={setPaymentAmount}
-              />
+            <div className="space-y-4">
+              {paymentRows.map((row, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-medium text-zinc-500">
+                      Method #{idx + 1}
+                    </span>
+                    {paymentRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPaymentRows((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className="text-xs text-red-500 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
 
-              {paymentMethod !== "Cash" && (
-                <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-zinc-500">
-                    Transaction Number
-                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {paymentMethods.map((method) => (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() =>
+                          setPaymentRows((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, method } : r
+                            )
+                          )
+                        }
+                        className={`
+                          rounded-xl px-2.5 py-1.5 text-xs font-medium
+                          ${
+                            row.method === method
+                              ? "bg-black text-white dark:bg-white dark:text-black"
+                              : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                          }
+                        `}
+                      >
+                        {method}
+                      </button>
+                    ))}
+                  </div>
 
-                  <input
-                    type="text"
-                    value={transactionNumber}
-                    onChange={(e) =>
-                      setTransactionNumber(e.target.value)
-                    }
-                    placeholder="Ex: 1234-5678"
-                    className="
-                      w-full rounded-xl border border-zinc-200
-                      bg-white px-4 py-2 outline-none
-                      focus:border-black
-                      dark:border-zinc-800 dark:bg-zinc-900
-                    "
-                  />
-                </label>
-              )}
+                  <div className="mt-3 space-y-3">
+                    <NumberField
+                      label="Amount"
+                      value={row.amount ?? (idx === 0 ? total : 0)}
+                      onChange={(val) =>
+                        setPaymentRows((prev) =>
+                          prev.map((r, i) =>
+                            i === idx ? { ...r, amount: val } : r
+                          )
+                        )
+                      }
+                    />
+
+                    {row.method !== "Cash" && (
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-zinc-500">
+                          Transaction Number
+                        </span>
+
+                        <input
+                          type="text"
+                          value={row.transactionNumber}
+                          onChange={(e) =>
+                            setPaymentRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, transactionNumber: e.target.value }
+                                  : r
+                              )
+                            )
+                          }
+                          placeholder="Ex: 1234-5678"
+                          className="
+                            w-full rounded-xl border border-zinc-200
+                            bg-white px-4 py-2 text-sm outline-none
+                            focus:border-black
+                            dark:border-zinc-800 dark:bg-zinc-900
+                          "
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
           <div className="mt-6 space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
             <Row title="Subtotal" value={subTotal} />
-            <Row title="Discount" value={-discount} />
+            <Row title={`Discount (${discountPercent}%)`} value={discountAmount} />
             <Row title="Tax" value={tax} />
             <Row title="Service" value={service} />
 
@@ -717,10 +784,12 @@ export default function NewOrderPage() {
 function NumberField({
   label,
   value,
+  max,
   onChange,
 }: {
   label: string;
   value: number;
+  max?: number;
   onChange: (value: number) => void;
 }) {
   return (
@@ -732,6 +801,7 @@ function NumberField({
       <input
         type="number"
         min={0}
+        max={max}
         value={value}
         onChange={(e) =>
           onChange(Math.max(0, Number(e.target.value)))

@@ -34,7 +34,7 @@ namespace Tafe.Controllers
         [HttpGet("{id}")]
         public IActionResult GetOrder(int id)
         {
-            var order = repo.Get<Order>(id);
+            var order = LoadOrder(id);
             if (order == null)
             {
                 return NotFound();
@@ -732,6 +732,7 @@ namespace Tafe.Controllers
         private Order? LoadOrder(int id) =>
             db.Orders
                 .Include(o => o.Items).ThenInclude(i => i.Product)
+                .Include(o => o.Payments)
                 .Include(o => o.Customer).ThenInclude(c => c!.User)
                 .Include(o => o.Cashier)
                 .Include(o => o.Table)
@@ -822,7 +823,18 @@ namespace Tafe.Controllers
                 Total = o.Total,
                 CreatedAt = o.CreatedAt,
                 UpdatedAt = o.UpdatedAt,
-                Payments = o.Payments,
+                Payments = [.. (o.Payments ?? []).Select(p => new Payment
+                {
+                    Id = p.Id,
+                    OrderId = p.OrderId,
+                    ShiftId = p.ShiftId,
+                    Method = p.Method,
+                    Amount = p.Amount,
+                    TransactionNumber = p.TransactionNumber,
+                    CreatedAt = p.CreatedAt,
+                    UpdatedAt = p.UpdatedAt,
+                    IsDeleted = p.IsDeleted
+                })],
                 Items = [.. (o.Items ?? []).Select(i => new OrderItemDTO
                 {
                     Id = i.Id,

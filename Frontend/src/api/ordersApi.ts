@@ -25,6 +25,9 @@ export const ordersApi = {
   addPayment: (data: PaymentCreate) =>
     post<void>("/Orders/AddPayment", data),
 
+  removePayment: (orderId: number, paymentId: number) =>
+    patch<Order>(`/Orders/RemovePayment?orderId=${orderId}&paymentId=${paymentId}`),
+
   update: (data: OrderUpdate) =>
     patch<Order>("/Orders", data),
 

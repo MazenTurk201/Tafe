@@ -33,6 +33,16 @@ export interface OrderItem {
   notes?: string;
 }
 
+export interface OrderPayment {
+  id: number;
+  orderId: number;
+  shiftId: number;
+  method: PaymentMethod;
+  amount: number;
+  transactionNumber?: string | null;
+  createdAt?: string;
+}
+
 export interface Order {
   id: number;
   orderNumber: string;
@@ -59,6 +69,7 @@ export interface Order {
   updatedAt: string;
 
   items: OrderItem[];
+  payments?: OrderPayment[];
 }
 
 export interface OrderItemCreate {
