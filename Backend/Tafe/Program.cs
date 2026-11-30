@@ -28,6 +28,7 @@ namespace Tafe
                     // فبقى في عدم توافق مع الفرونت. السطر ده بيخليه يقبل النصوص برضه.
                     options.JsonSerializerOptions.Converters.Add(
                         new JsonStringEnumConverter());
+                    options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
                 });
 
             builder.Services.AddEndpointsApiExplorer();

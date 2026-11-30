@@ -22,15 +22,39 @@ namespace Tafe.Controllers
         public async Task<IActionResult> GetCafeTables()
         {
             return Ok(await repo.GetAll<CafeTable>()
-                .Select(c => new { c.Id, c.Name, c.Capacity, c.IsOccupied, TotalOrders = c.Orders.Select(t=>t.Total), Reservations = c.Reservations.Select(t => new{Start = t.StartTime, End = t.EndTime, Note=t.Notes}) }).ToListAsync());
+                .Select(c => new
+                {
+                    c.Id,
+                    c.Name,
+                    c.Capacity,
+                    c.IsOccupied,
+                    TotalOrders = c.Orders.Select(t => t.Total),
+                    Reservations = c.Reservations
+                        .Where(r => !r.IsDeleted)
+                        .Select(t => new
+                        {
+                            t.Id,
+                            t.TableId,
+                            Start = t.StartTime,
+                            End = t.EndTime,
+                            StartTime = t.StartTime,
+                            EndTime = t.EndTime,
+                            t.Guests,
+                            Note = t.Notes,
+                            Notes = t.Notes,
+                            t.CustomerId,
+                            CustName = t.Customer != null ? t.Customer.User.FullName : null
+                        })
+                }).ToListAsync());
         }
         [Authorize(Roles = "Admin, Manager")]
         [HttpPost]
-        public async Task<IActionResult> AddCafeTables(string Name) 
+        public async Task<IActionResult> AddCafeTables(string Name, int Capacity = 4) 
         {
-            repo.Add(new CafeTable { Name = Name, Capacity = 0, IsOccupied = false });
+            var table = new CafeTable { Name = Name, Capacity = Capacity, IsOccupied = false };
+            repo.Add(table);
             await repo.Save();
-            return CreatedAtAction(nameof(GetCafeTables), new { id = repo.Get<CafeTable>(Name)!.Id });
+            return Ok(new { table.Id, table.Name, table.Capacity, table.IsOccupied });
         }
         [Authorize(Roles = "Admin, Manager, Cashier")]
         [HttpPatch]
@@ -48,7 +72,7 @@ namespace Tafe.Controllers
             await repo.Update(CafeTable);
             await repo.Save();
 
-            return Ok(CafeTable);
+            return Ok(new { CafeTable.Id, CafeTable.Name, CafeTable.Capacity, CafeTable.IsOccupied });
         }
         [Authorize(Roles = "Admin, Manager")]
         [HttpDelete]
@@ -63,7 +87,7 @@ namespace Tafe.Controllers
             await repo.SoftDelete<CafeTable>(id);
             await repo.Save();
 
-            return Ok(CafeTable);
+            return Ok(new { CafeTable.Id, CafeTable.Name });
         }
         [Authorize(Roles = "Admin, Manager")]
         [HttpGet("Deleted")]
@@ -82,11 +106,38 @@ namespace Tafe.Controllers
             return Ok();
         }
         [Authorize(Roles = "Admin, Manager, Cashier")]
+        [HttpGet("Reservation/All")]
+        public async Task<IActionResult> GetAllReservations()
+        {
+            return Ok(await repo.GetAll<Reservation>()
+                .Select(r => new
+                {
+                    r.Id,
+                    r.StartTime,
+                    r.EndTime,
+                    r.Notes,
+                    r.TableId,
+                    TableName = r.Table.Name,
+                    r.CustomerId,
+                    CustName = r.Customer != null ? r.Customer.User.FullName : null,
+                    r.Guests
+                })
+                .OrderBy(r => r.StartTime)
+                .ToListAsync());
+        }
+        [Authorize(Roles = "Admin, Manager, Cashier")]
         [HttpGet("Reservation/Active")]
         public async Task<IActionResult> Reservation()
         {
             return Ok(await repo.GetAll<CafeTable>()
-                .Where(c => c.Reservations.Any(r => r.StartTime <= DateTime.UtcNow && r.EndTime >= DateTime.UtcNow))
+                .Where(c => c.Reservations.Any(r => !r.IsDeleted && r.StartTime <= DateTime.UtcNow && r.EndTime >= DateTime.UtcNow))
+                .Select(c => new
+                {
+                    c.Id,
+                    c.Name,
+                    c.Capacity,
+                    c.IsOccupied
+                })
                 .ToListAsync()
             );
         }
@@ -95,21 +146,27 @@ namespace Tafe.Controllers
         public async Task<IActionResult> ReservationCount()
         {
             return Ok(await repo.GetAll<CafeTable>()
-                .CountAsync(c => c.Reservations.Any(r => r.StartTime <= DateTime.UtcNow && r.EndTime >= DateTime.UtcNow))
+                .CountAsync(c => c.Reservations.Any(r => !r.IsDeleted && r.StartTime <= DateTime.UtcNow && r.EndTime >= DateTime.UtcNow))
             );
         }
         [Authorize(Roles = "Admin, Manager, Cashier")]
         [HttpGet("Reservation/Active/{id}")]
-        public IActionResult ReservationById(int id)
+        public async Task<IActionResult> ReservationById(int id)
         {
-            var cafeTable = repo.Get<CafeTable>(id);
-            if (cafeTable == null)
-            {
-                return NotFound();
-            }
-
-            var activeReservation = cafeTable.Reservations
-                .FirstOrDefault(r => r.StartTime <= DateTime.UtcNow && r.EndTime >= DateTime.UtcNow);
+            var activeReservation = await repo.GetAll<Reservation>()
+                .Where(r => r.TableId == id && r.StartTime <= DateTime.UtcNow && r.EndTime >= DateTime.UtcNow)
+                .Select(r => new
+                {
+                    r.Id,
+                    r.StartTime,
+                    r.EndTime,
+                    r.Notes,
+                    r.TableId,
+                    r.CustomerId,
+                    CustName = r.Customer != null ? r.Customer.User.FullName : null,
+                    r.Guests
+                })
+                .FirstOrDefaultAsync();
 
             if (activeReservation == null)
             {
@@ -117,6 +174,27 @@ namespace Tafe.Controllers
             }
 
             return Ok(activeReservation);
+        }
+        [Authorize(Roles = "Admin, Manager, Cashier")]
+        [HttpPatch("Reservation/UpdateReservation")]
+        public async Task<IActionResult> UpdateReservation(int id, ReservationDTO reservationDTO)
+        {
+            var reservation = repo.Get<Reservation>(id);
+            if (reservation == null)
+            {
+                return NotFound();
+            }
+
+            reservation.TableId = reservationDTO.TableId;
+            reservation.StartTime = reservationDTO.StartTime;
+            reservation.EndTime = reservationDTO.EndTime;
+            reservation.Notes = reservationDTO.Notes;
+            reservation.CustomerId = reservationDTO.CustomerId;
+            reservation.Guests = reservationDTO.Guests;
+            await repo.Update(reservation);
+            await repo.Save();
+
+            return Ok();
         }
         [Authorize(Roles = "Admin, Manager, Cashier")]
         [HttpPost("Reservation/AddReservation")]

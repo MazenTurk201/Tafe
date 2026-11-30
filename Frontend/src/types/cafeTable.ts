@@ -1,7 +1,13 @@
-export interface TableReservationSummary {
-  start: string;
-  end: string;
-  note?: string;
+export interface ReservationRecord {
+  id: number;
+  tableId: number;
+  tableName?: string;
+  startTime: string;
+  endTime: string;
+  guests: number;
+  notes?: string;
+  customerId?: string | null;
+  custName?: string | null;
 }
 
 export interface CafeTable {
@@ -10,7 +16,7 @@ export interface CafeTable {
   capacity: number;
   isOccupied: boolean;
   totalOrders?: number[];
-  reservations?: TableReservationSummary[];
+  reservations?: ReservationRecord[];
 }
 
 export interface CafeTableUpdateDTO {
